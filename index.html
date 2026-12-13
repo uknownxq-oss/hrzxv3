@@ -1,524 +1,636 @@
 
 <!DOCTYPE html>
-<html lang="ms">
+<html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AkronimAI • iOS 27 Glass Depth</title>
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts: Plus Jakarta Sans & Inter -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-    <!-- Lucide Icons -->
-    <script src="https://unpkg.com/lucide@latest"></script>
-    
-    <script>
-        // =========================================================================
-        // KONFIGURASI VERCEL / DEPLOYMENT
-        // Masukkan Kunci API Gemini (Google AI Studio) anda di dalam tanda petik di bawah:
-        // =========================================================================
-        const GEMINI_API_KEY = "AQ.Ab8RN6Ik1KQA-WF9FXJ-vwaKNc02w_QdmsEcR9tDcNI8BoXG0g"; // Contoh: "AIzaSyD-xxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>iPhone 11 Pro Max — Thermal Overload Simulator</title>
+  <style>
+    /* Reset and full-viewport layout for seamless Vercel deployment */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
 
-        // Pemboleh ubah keadaan aplikasi
-        let currentInputMode = 'text';
-        let uploadedImageBase64 = null;
-        let uploadedImageMimeType = null;
-        let currentResultData = null;
-        let isQuizMode = false;
-        let savedHistory = JSON.parse(localStorage.getItem('akronim_ai_history') || '[]');
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0d0f14;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #f3f4f6;
+    }
 
-        // Inisialisasi ikon Lucide & sejarah apabila halaman dimuatkan
-        window.addEventListener('DOMContentLoaded', () => {
-            lucide.createIcons();
-            updateHistoryBadge();
-            setupDragAndDrop();
-        });
+    #simCanvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+    }
 
-        // Fungsi menukar tab input (Tulisan vs Gambar)
-        function switchInputMode(mode) {
-            currentInputMode = mode;
-            const tabText = document.getElementById('tabText');
-            const tabImage = document.getElementById('tabImage');
-            const textSection = document.getElementById('textInputSection');
-            const imageSection = document.getElementById('imageInputSection');
+    /* Floating Glassmorphism Control Panel */
+    .control-panel {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(92vw, 460px);
+      background: rgba(22, 25, 34, 0.82);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 22px;
+      padding: 18px 22px;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      z-index: 20;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
 
-            if (mode === 'text') {
-                tabText.classList.add('ios-segment-active', 'text-white');
-                tabText.classList.remove('text-slate-300');
-                tabImage.classList.remove('ios-segment-active', 'text-white');
-                tabImage.classList.add('text-slate-300');
+    .control-panel.critical {
+      border-color: rgba(255, 69, 58, 0.65);
+      box-shadow: 0 20px 50px rgba(255, 59, 48, 0.28), inset 0 1px 0 rgba(255, 120, 100, 0.2);
+    }
 
-                textSection.classList.remove('hidden');
-                textSection.classList.add('flex');
-                imageSection.classList.add('hidden');
-                imageSection.classList.remove('flex');
-            } else {
-                tabImage.classList.add('ios-segment-active', 'text-white');
-                tabImage.classList.remove('text-slate-300');
-                tabText.classList.remove('ios-segment-active', 'text-white');
-                tabText.classList.add('text-slate-300');
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
 
-                imageSection.classList.remove('hidden');
-                imageSection.classList.add('flex');
-                textSection.classList.add('hidden');
-                textSection.classList.remove('flex');
-            }
+    .title-group {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .device-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #9ca3af;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      transition: color 0.2s ease;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: #34d399;
+      box-shadow: 0 0 8px #34d399;
+      transition: background-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .temp-readout-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .temp-value {
+      font-variant-numeric: tabular-nums;
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: #ffffff;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+    }
+
+    .sound-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #e5e7eb;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+
+    .sound-btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    .sound-btn:active {
+      transform: scale(0.94);
+    }
+
+    /* Custom Range Slider */
+    .slider-container {
+      position: relative;
+      display: flex;
+      align-items: center;
+      margin: 8px 0 6px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #3b82f6 0%, #10b981 25%, #f59e0b 60%, #ef4444 85%, #ff2a00 100%);
+      outline: none;
+      cursor: pointer;
+      box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.5);
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 3px solid #1f2937;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+      cursor: grab;
+      transition: transform 0.12s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:active {
+      cursor: grabbing;
+      transform: scale(1.14);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 3px solid #1f2937;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+      cursor: grab;
+    }
+
+    input[type="range"]:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .scale-ticks {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 600;
+      color: #6b7280;
+      margin-top: 4px;
+      padding: 0 2px;
+    }
+
+    .action-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 12px;
+      gap: 10px;
+    }
+
+    .hint-text {
+      font-size: 12px;
+      color: #9ca3af;
+    }
+
+    .reset-btn {
+      background: linear-gradient(135deg, #ef4444, #dc2626);
+      color: #ffffff;
+      border: none;
+      border-radius: 12px;
+      padding: 9px 16px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(239, 68, 68, 0.4);
+      display: none;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.12s ease, box-shadow 0.15s ease;
+    }
+
+    .reset-btn.visible {
+      display: inline-flex;
+      animation: popIn 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+
+    .reset-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 18px rgba(239, 68, 68, 0.55);
+    }
+
+    .reset-btn:active {
+      transform: scale(0.96);
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.7); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    /* Top badge */
+    .top-pill {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(22, 25, 34, 0.72);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 999px;
+      padding: 7px 16px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #d1d5db;
+      letter-spacing: 0.02em;
+      pointer-events: none;
+      z-index: 15;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="top-pill">A13 Bionic Thermal Stress Test • Slide to 120 °C</div>
+
+  <canvas id="simCanvas"></canvas>
+
+  <div class="control-panel" id="controlPanel">
+    <div class="panel-header">
+      <div class="title-group">
+        <span class="device-label">iPhone 11 Pro Max • Space Grey</span>
+        <div class="status-badge" id="statusBadge">
+          <span class="status-dot" id="statusDot"></span>
+          <span id="statusText">NORMAL OPERATION</span>
+        </div>
+      </div>
+      <div class="temp-readout-group">
+        <div class="temp-value" id="tempDisplay">20 °C</div>
+        <button class="sound-btn" id="soundToggle" title="Toggle Sound Effects" aria-label="Toggle Sound Effects">
+          <svg id="soundIconOn" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg id="soundIconOff" style="display:none;" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="slider-container">
+      <input type="range" id="tempSlider" min="20" max="120" value="20" step="1" />
+    </div>
+
+    <div class="scale-ticks">
+      <span>20 °C</span>
+      <span>45 °C</span>
+      <span>70 °C</span>
+      <span>95 °C</span>
+      <span style="color:#f87171;font-weight:800;">120 °C 💥</span>
+    </div>
+
+    <div class="action-row">
+      <span class="hint-text" id="hintText">Drag slider right to heat the A13 Bionic chip</span>
+      <button class="reset-btn" id="resetBtn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+          <path d="M3 3v5h5"></path>
+        </svg>
+        Reassemble Phone
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * iPhone 11 Pro Max Thermal Overload & Cartoon Explosion Simulation
+     * Pure HTML5 Canvas 2D Vector Graphics + Rigid-Body Bouncing Physics + Web Audio Synth
+     */
+    (() => {
+      const canvas = document.getElementById('simCanvas');
+      const ctx = canvas.getContext('2d');
+
+      // UI Elements
+      const tempSlider = document.getElementById('tempSlider');
+      const tempDisplay = document.getElementById('tempDisplay');
+      const statusText = document.getElementById('statusText');
+      const statusDot = document.getElementById('statusDot');
+      const controlPanel = document.getElementById('controlPanel');
+      const resetBtn = document.getElementById('resetBtn');
+      const hintText = document.getElementById('hintText');
+      const soundToggle = document.getElementById('soundToggle');
+      const soundIconOn = document.getElementById('soundIconOn');
+      const soundIconOff = document.getElementById('soundIconOff');
+
+      // Simulation State
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      let temperature = 20; // 20 to 120 °C
+      let isExploded = false;
+      let explosionTime = 0;
+      let screenShake = 0;
+      let flashAlpha = 0;
+      let time = 0;
+
+      // Collections for particles & rigid physics bodies
+      let smokeParticles = [];
+      let sparkParticles = [];
+      let shockwaves = [];
+      let comicCallouts = [];
+      let flyingParts = [];
+
+      // ==========================================
+      // WEB AUDIO API SOUND SYNTHESIZER
+      // ==========================================
+      let audioCtx = null;
+      let soundEnabled = true;
+      let lastBeepTime = 0;
+
+      function initAudio() {
+        if (!audioCtx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) {
+            audioCtx = new AudioContext();
+          }
         }
-
-        // Masukkan contoh nota pantas
-        function insertSampleText() {
-            const sample = "Rukun Negara Malaysia mempunyai 5 prinsip utama iaitu: 1. Kepercayaan kepada Tuhan, 2. Kesetiaan kepada Raja dan Negara, 3. Keluhuran Perlembagaan, 4. Kedaulatan Undang-undang, dan 5. Kesopanan dan Kesusilaan.";
-            document.getElementById('sourceText').value = sample;
-            showToast("Contoh nota Rukun Negara dimasukkan!", "info");
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume();
         }
+      }
 
-        // Kendali muat naik gambar
-        function handleImageUpload(event) {
-            const file = event.target.files[0];
-            if (!file) return;
-            processImageFile(file);
+      soundToggle.addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        soundIconOn.style.display = soundEnabled ? 'block' : 'none';
+        soundIconOff.style.display = soundEnabled ? 'none' : 'block';
+        if (soundEnabled) initAudio();
+      });
+
+      function playWarningBeep(temp) {
+        if (!soundEnabled || !audioCtx || isExploded) return;
+        const now = performance.now();
+        const interval = Math.max(140, 650 - (temp - 85) * 14);
+        if (now - lastBeepTime < interval) return;
+        lastBeepTime = now;
+
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'triangle';
+        const freq = 620 + (temp - 85) * 18;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.25, audioCtx.currentTime + 0.07);
+
+        gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.08);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.085);
+      }
+
+      function playExplosionSound() {
+        if (!soundEnabled) return;
+        initAudio();
+        if (!audioCtx) return;
+
+        const t = audioCtx.currentTime;
+
+        // 1. Sub-bass punch
+        const osc = audioCtx.createOscillator();
+        const oscGain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(160, t);
+        osc.frequency.exponentialRampToValueAtTime(28, t + 0.55);
+        oscGain.gain.setValueAtTime(0.55, t);
+        oscGain.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
+        osc.connect(oscGain);
+        oscGain.connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + 0.62);
+
+        // 2. White noise blast
+        const bufferSize = audioCtx.sampleRate * 0.75;
+        const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (audioCtx.sampleRate * 0.22));
         }
+        const noise = audioCtx.createBufferSource();
+        noise.buffer = buffer;
 
-        function processImageFile(file) {
-            if (!file.type.startsWith('image/')) {
-                showToast("Sila pilih fail gambar yang sah (JPG, PNG, WEBP).", "error");
-                return;
-            }
-            if (file.size > 10 * 1024 * 1024) {
-                showToast("Saiz gambar terlalu besar. Maksimum 10MB.", "error");
-                return;
-            }
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1800, t);
+        filter.frequency.exponentialRampToValueAtTime(180, t + 0.7);
 
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                const fullDataUrl = e.target.result;
-                uploadedImageMimeType = file.type;
-                uploadedImageBase64 = fullDataUrl.split(',')[1];
+        const noiseGain = audioCtx.createGain();
+        noiseGain.gain.setValueAtTime(0.5, t);
+        noiseGain.gain.exponentialRampToValueAtTime(0.001, t + 0.75);
 
-                document.getElementById('imagePreview').src = fullDataUrl;
-                document.getElementById('imageFileName').textContent = file.name;
-                document.getElementById('uploadPlaceholder').classList.add('hidden');
-                document.getElementById('imagePreviewWrapper').classList.remove('hidden');
-                document.getElementById('imagePreviewWrapper').classList.add('flex');
-                showToast("Gambar berjaya dimuat naik!", "success");
-            };
-            reader.readAsDataURL(file);
-        }
+        noise.connect(filter);
+        filter.connect(noiseGain);
+        noiseGain.connect(audioCtx.destination);
+        noise.start(t);
+      }
 
-        function clearImage(event) {
-            event.stopPropagation();
-            uploadedImageBase64 = null;
-            uploadedImageMimeType = null;
-            document.getElementById('imageFileInput').value = '';
-            document.getElementById('uploadPlaceholder').classList.remove('hidden');
-            document.getElementById('imagePreviewWrapper').classList.add('hidden');
-            document.getElementById('imagePreviewWrapper').classList.remove('flex');
-        }
+      function playBoingSound(intensity = 1, pitchOffset = 0) {
+        if (!soundEnabled || !audioCtx) return;
+        const t = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
 
-        // Sokongan Drag & Drop untuk gambar
-        function setupDragAndDrop() {
-            const dropZone = document.getElementById('dropZone');
-            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
-                dropZone.addEventListener(eventName, e => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                }, false);
-            });
+        osc.type = 'sine';
+        const baseFreq = 190 + pitchOffset + Math.random() * 140;
+        osc.frequency.setValueAtTime(baseFreq, t);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.9, t + 0.08);
+        osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.85, t + 0.18);
 
-            dropZone.addEventListener('dragover', () => {
-                dropZone.classList.add('border-sky-400', 'bg-sky-500/10');
-            });
+        const vol = Math.min(0.14, 0.03 + intensity * 0.08);
+        gain.gain.setValueAtTime(vol, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.19);
 
-            dropZone.addEventListener('dragleave', () => {
-                dropZone.classList.remove('border-sky-400', 'bg-sky-500/10');
-            });
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + 0.2);
+      }
 
-            dropZone.addEventListener('drop', (e) => {
-                dropZone.classList.remove('border-sky-400', 'bg-sky-500/10');
-                const files = e.dataTransfer.files;
-                if (files.length > 0) {
-                    processImageFile(files[0]);
-                }
-            });
-        }
+      // ==========================================
+      // CANVAS RESIZING & PHONE GEOMETRY
+      // ==========================================
+      function resizeCanvas() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
 
-        // Panggilan Gemini API dengan Exponential Backoff & Structured Output
-        async function fetchWithRetry(url, options, maxRetries = 5) {
-            let delay = 1000;
-            for (let i = 0; i < maxRetries; i++) {
-                try {
-                    const response = await fetch(url, options);
-                    if (!response.ok) {
-                        throw new Error(`HTTP error! status: ${response.status}`);
-                    }
-                    return await response.json();
-                } catch (error) {
-                    if (i === maxRetries - 1) throw error;
-                    await new Promise(resolve => setTimeout(resolve, delay));
-                    delay *= 2;
-                }
-            }
-        }
+      function getPhoneMetrics() {
+        // Leave vertical room for the bottom floating panel
+        const availableH = height - 195;
+        const phoneH = Math.max(250, Math.min(430, availableH * 0.84));
+        const phoneW = phoneH * 0.492; // Authentic iPhone 11 Pro Max aspect ratio (77.8mm x 158mm)
+        const cx = width * 0.5;
+        const cy = Math.max(phoneH * 0.5 + 58, (height - 155) * 0.5);
+        return { cx, cy, w: phoneW, h: phoneH, r: phoneW * 0.145 };
+      }
 
-        // Fungsi Utama Jana Akronim
-        async function generateAcronymNotes() {
-            const style = document.getElementById('acronymStyle').value;
-            const lang = document.getElementById('outputLang').value;
-            const sourceText = document.getElementById('sourceText').value.trim();
+      // ==========================================
+      // VECTOR DRAWING HELPERS
+      // ==========================================
+      function roundRectPath(c, x, y, w, h, r) {
+        c.beginPath();
+        c.moveTo(x + r, y);
+        c.lineTo(x + w - r, y);
+        c.quadraticCurveTo(x + w, y, x + w, y + r);
+        c.lineTo(x + w, y + h - r);
+        c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        c.lineTo(x + r, y + h);
+        c.quadraticCurveTo(x, y + h, x, y + h - r);
+        c.lineTo(x, y + r);
+        c.quadraticCurveTo(x, y, x + r, y);
+        c.closePath();
+      }
 
-            if (currentInputMode === 'text' && !sourceText) {
-                showToast("Sila masukkan teks nota terlebih dahulu.", "error");
-                return;
-            }
-            if (currentInputMode === 'image' && !uploadedImageBase64) {
-                showToast("Sila muat naik gambar nota terlebih dahulu.", "error");
-                return;
-            }
+      /**
+       * Draws a single precision camera lens (outer steel ring, dark glass, iris, specular glints)
+       */
+      function drawCameraLens(c, lx, ly, radius, heatFactor = 0) {
+        c.save();
+        // Outer stainless steel bezel shadow
+        c.beginPath();
+        c.arc(lx, ly, radius * 1.08, 0, Math.PI * 2);
+        c.fillStyle = 'rgba(0,0,0,0.65)';
+        c.fill();
 
-            // Tukar paparan ke keadaan Loading
-            setLoadingState(true);
+        // Dark PVD Space Grey steel ring
+        const bezelGrad = c.createLinearGradient(lx - radius, ly - radius, lx + radius, ly + radius);
+        bezelGrad.addColorStop(0, '#52565e');
+        bezelGrad.addColorStop(0.5, '#23262b');
+        bezelGrad.addColorStop(1, '#3e4249');
+        c.beginPath();
+        c.arc(lx, ly, radius, 0, Math.PI * 2);
+        c.fillStyle = bezelGrad;
+        c.fill();
 
-            const systemPrompt = `Anda ialah pakar pembelajaran dan pakar teknik memori (mnemonik). 
-Tugas anda adalah menganalisis nota (sama ada daripada teks atau gambar) dan menghasilkan nota akronim yang sangat berkesan, tersusun, dan mudah dihafal oleh pelajar.
-Gaya akronim yang diminta: ${style}.
-Bahasa output: ${lang}.
-Pastikan setiap huruf dalam akronim utama sepadan dengan huruf pertama kata kunci atau konsep penting daripada nota tersebut.`;
+        // Inner dark housing
+        c.beginPath();
+        c.arc(lx, ly, radius * 0.82, 0, Math.PI * 2);
+        c.fillStyle = '#0c0d10';
+        c.fill();
 
-            const userParts = [];
-            if (currentInputMode === 'text') {
-                userParts.push({
-                    text: `Sila analisis teks berikut dan jana nota akronim:\n\n${sourceText}`
-                });
-            } else {
-                userParts.push({
-                    text: "Sila baca dan ekstrak isi penting daripada gambar nota ini, kemudian jana nota akronim yang mudah dihafal."
-                });
-                userParts.push({
-                    inlineData: {
-                        mimeType: uploadedImageMimeType,
-                        data: uploadedImageBase64
-                    }
-                });
-            }
+        // Sapphire glass lens element
+        const glassGrad = c.createRadialGradient(
+          lx - radius * 0.2,
+          ly - radius * 0.2,
+          radius * 0.05,
+          lx,
+          ly,
+          radius * 0.56
+        );
+        glassGrad.addColorStop(0, heatFactor > 0.6 ? '#4c1d24' : '#1e3a5f');
+        glassGrad.addColorStop(0.55, '#0b1324');
+        glassGrad.addColorStop(1, '#05070a');
+        c.beginPath();
+        c.arc(lx, ly, radius * 0.55, 0, Math.PI * 2);
+        c.fillStyle = glassGrad;
+        c.fill();
 
-            const payload = {
-                contents: [{ role: "user", parts: userParts }],
-                systemInstruction: { parts: [{ text: systemPrompt }] },
-                generationConfig: {
-                    responseMimeType: "application/json",
-                    responseSchema: {
-                        type: "OBJECT",
-                        properties: {
-                            topicCategory: { type: "STRING", description: "Kategori subjek ringkas seperti Sejarah, Sains, Biologi, Ekonomi, Umum" },
-                            title: { type: "STRING", description: "Tajuk utama nota yang diekstrak" },
-                            acronym: { type: "STRING", description: "Perkataan akronim utama (contoh: K.K.K.K.K atau KUKUH)" },
-                            mnemonicPhrase: { type: "STRING", description: "Ayat atau frasa kreatif untuk mengingati susunan huruf akronim" },
-                            breakdown: {
-                                type: "ARRAY",
-                                description: "Pecahan setiap huruf akronim",
-                                items: {
-                                    type: "OBJECT",
-                                    properties: {
-                                        letter: { type: "STRING", description: "Huruf tunggal akronim" },
-                                        keyword: { type: "STRING", description: "Kata kunci atau fakta utama yang bermula dengan huruf tersebut" },
-                                        explanation: { type: "STRING", description: "Huraian ringkas 1 ayat untuk kefahaman" }
-                                    },
-                                    required: ["letter", "keyword", "explanation"]
-                                }
-                            },
-                            summary: { type: "STRING", description: "Ringkasan keseluruhan nota dalam 2-3 ayat padat" },
-                            memoryTip: { type: "STRING", description: "Tips imaginasi atau teknik visual untuk mengingati akronim ini" }
-                        },
-                        required: ["topicCategory", "title", "acronym", "mnemonicPhrase", "breakdown", "summary", "memoryTip"]
-                    }
-                }
-            };
+        // Aperture ring
+        c.beginPath();
+        c.arc(lx, ly, radius * 0.34, 0, Math.PI * 2);
+        c.strokeStyle = 'rgba(120, 160, 220, 0.24)';
+        c.lineWidth = 1.2;
+        c.stroke();
 
-            const apiKey = GEMINI_API_KEY.trim();
-            if (!apiKey && window.location.hostname !== 'localhost' && !window.location.hostname.includes('googleusercontent')) {
-                showToast("Sila masukkan GEMINI_API_KEY dalam kod sumber sebelum menghoskan ke Vercel.", "error");
-                setLoadingState(false, true);
-                return;
-            }
-            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+        // Center pupil
+        c.beginPath();
+        c.arc(lx, ly, radius * 0.2, 0, Math.PI * 2);
+        c.fillStyle = '#030406';
+        c.fill();
 
-            try {
-                const result = await fetchWithRetry(apiUrl, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
+        // Specular reflections
+        c.beginPath();
+        c.ellipse(lx - radius * 0.24, ly - radius * 0.24, radius * 0.16, radius * 0.09, -Math.PI / 4, 0, Math.PI * 2);
+        c.fillStyle = 'rgba(255, 255, 255, 0.65)';
+        c.fill();
 
-                const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
-                if (!rawText) {
-                    throw new Error("Tiada respons diterima daripada AI.");
-                }
+        c.beginPath();
+        c.arc(lx + radius * 0.22, ly + radius * 0.22, radius * 0.06, 0, Math.PI * 2);
+        c.fillStyle = 'rgba(125, 211, 252, 0.45)';
+        c.fill();
 
-                const parsedData = JSON.parse(rawText);
-                currentResultData = parsedData;
-                isQuizMode = false;
-                renderResult(parsedData);
-                saveToHistory(parsedData);
-                showToast("Nota akronim berjaya dijana!", "success");
+        c.restore();
+      }
 
-            } catch (error) {
-                console.error(error);
-                showToast("Maaf, berlaku ralat semasa memproses nota. Sila cuba lagi.", "error");
-                setLoadingState(false, true);
-            }
-        }
+      /**
+       * Draws the glossy centered Apple-style bitten fruit logo
+       */
+      function drawAppleLogo(c, cx, cy, size, heatFactor = 0) {
+        c.save();
+        c.translate(cx, cy);
+        const s = size / 100;
+        c.scale(s, s);
 
-        // Kawal Paparan Loading / Kosong / Hasil
-        function setLoadingState(isLoading, revertToEmpty = false) {
-            const btn = document.getElementById('generateBtn');
-            const emptyState = document.getElementById('emptyResultState');
-            const loadingState = document.getElementById('loadingResultState');
-            const resultState = document.getElementById('resultContentState');
+        // Main body path
+        c.beginPath();
+        c.moveTo(0, -18);
+        c.bezierCurveTo(10, -25, 26, -24, 34, -13);
+        c.bezierCurveTo(21, -5, 20, 14, 33, 22);
+        c.bezierCurveTo(29, 32, 22, 43, 13, 43);
+        c.bezierCurveTo(7, 43, 4, 39, -2, 39);
+        c.bezierCurveTo(-8, 39, -12, 43, -17, 43);
+        c.bezierCurveTo(-27, 43, -38, 25, -38, 5);
+        c.bezierCurveTo(-38, -14, -25, -24, -13, -24);
+        c.bezierCurveTo(-6, -24, -3, -18, 0, -18);
+        c.closePath();
 
-            if (isLoading) {
-                btn.disabled = true;
-                btn.classList.add('opacity-70', 'cursor-not-allowed');
-                emptyState.classList.add('hidden');
-                resultState.classList.add('hidden');
-                loadingState.classList.remove('hidden');
-                loadingState.classList.add('flex');
-                document.getElementById('loadingSubtext').textContent = currentInputMode === 'image' 
-                    ? "Sedang membaca teks daripada gambar dan menyusun formula akronim..."
-                    : "Sedang menganalisis isi penting dan mencipta akronim kreatif...";
-            } else {
-                btn.disabled = false;
-                btn.classList.remove('opacity-70', 'cursor-not-allowed');
-                loadingState.classList.add('hidden');
-                loadingState.classList.remove('flex');
-                if (revertToEmpty && !currentResultData) {
-                    emptyState.classList.remove('hidden');
-                }
-            }
-        }
+        const logoGrad = c.createLinearGradient(-35, -25, 35, 42);
+        logoGrad.addColorStop(0, heatFactor > 0.7 ? '#ffedd5' : '#6b7280');
+        logoGrad.addColorStop(0.45, '#1f2329');
+        logoGrad.addColorStop(1, '#4b5563');
+        c.fillStyle = logoGrad;
+        c.fill();
 
-        // Paparkan Hasil ke Antaramuka
-        function renderResult(data) {
-            setLoadingState(false);
-            document.getElementById('emptyResultState').classList.add('hidden');
-            const resultState = document.getElementById('resultContentState');
-            resultState.classList.remove('hidden');
-            resultState.classList.add('flex');
+        c.lineWidth = 1.6;
+        c.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+        c.stroke();
 
-            document.getElementById('resultTopicBadge').textContent = data.topicCategory || 'NOTA PINTAR';
-            document.getElementById('resultTitle').textContent = data.title;
-            document.getElementById('heroAcronymLetters').textContent = data.acronym;
-            document.getElementById('heroMnemonicPhrase').textContent = `"${data.mnemonicPhrase}"`;
-            document.getElementById('resultSummary').textContent = data.summary;
-            document.getElementById('resultMemoryTip').textContent = data.memoryTip;
+        // Leaf on top
+        c.beginPath();
+        c.moveTo(1, -24);
+        c.bezierCurveTo(1, -35, 10, -44, 20, -45);
+        c.bezierCurveTo(21, -34, 12, -25, 1, -24);
+        c.closePath();
+        c.fillStyle = logoGrad;
+        c.fill();
 
-            // Reset butang Mod Uji Hafal
-            const quizBtn = document.getElementById('quizModeBtn');
-            quizBtn.innerHTML = `<i data-lucide="eye-off" class="w-3.5 h-3.5"></i><span>Mod Uji Hafal</span>`;
+        c.restore();
+      }
 
-            renderBreakdownCards(data.breakdown);
-            lucide.createIcons();
-        }
-
-        function renderBreakdownCards(breakdown) {
-            const container = document.getElementById('acronymBreakdownList');
-            container.innerHTML = '';
-
-            const gradients = [
-                'from-sky-400 to-blue-600',
-                'from-indigo-400 to-purple-600',
-                'from-purple-400 to-pink-600',
-                'from-emerald-400 to-teal-600',
-                'from-amber-400 to-orange-600',
-                'from-rose-400 to-red-600'
-            ];
-
-            breakdown.forEach((item, index) => {
-                const grad = gradients[index % gradients.length];
-                const card = document.createElement('div');
-                card.className = 'ios-glass-card rounded-2xl p-4 flex items-start gap-4 group';
-                card.innerHTML = `
-                    <div class="w-11 h-11 rounded-2xl bg-gradient-to-br ${grad} flex-shrink-0 flex items-center justify-center font-display font-extrabold text-xl text-white shadow-lg border border-white/30">
-                        ${escapeHtml(item.letter)}
-                    </div>
-                    <div class="flex-grow min-w-0">
-                        <div class="quiz-content transition-all duration-300 ${isQuizMode ? 'blur-md select-none cursor-pointer' : ''}" onclick="revealSingleItem(this)">
-                            <h4 class="font-display font-bold text-sm sm:text-base text-white">${escapeHtml(item.keyword)}</h4>
-                            <p class="text-xs sm:text-sm text-slate-300/90 mt-0.5 leading-relaxed">${escapeHtml(item.explanation)}</p>
-                        </div>
-                        ${isQuizMode ? '<span class="text-[10px] text-amber-300/80 mt-1 inline-block quiz-hint">Klik untuk dedahkan jawapan</span>' : ''}
-                    </div>
-                `;
-                container.appendChild(card);
-            });
-        }
-
-        // Mod Uji Hafal (Sembunyikan fakta, tinggalkan huruf akronim sahaja)
-        function toggleQuizMode() {
-            if (!currentResultData) return;
-            isQuizMode = !isQuizMode;
-            const quizBtn = document.getElementById('quizModeBtn');
-            
-            if (isQuizMode) {
-                quizBtn.innerHTML = `<i data-lucide="eye" class="w-3.5 h-3.5"></i><span>Tunjuk Semua</span>`;
-                showToast("Mod Uji Hafal aktif! Cuba ingat maksud setiap huruf.", "info");
-            } else {
-                quizBtn.innerHTML = `<i data-lucide="eye-off" class="w-3.5 h-3.5"></i><span>Mod Uji Hafal</span>`;
-            }
-            renderBreakdownCards(currentResultData.breakdown);
-            lucide.createIcons();
-        }
-
-        function revealSingleItem(el) {
-            if (el.classList.contains('blur-md')) {
-                el.classList.remove('blur-md', 'select-none');
-                const hint = el.parentElement.querySelector('.quiz-hint');
-                if (hint) hint.remove();
-            }
-        }
-
-        // Salin Nota ke Clipboard (menggunakan document.execCommand untuk keserasian iFrame)
-        function copyFormattedNotes() {
-            if (!currentResultData) return;
-            let textToCopy = `📌 ${currentResultData.title.toUpperCase()}\n`;
-            textToCopy += `🔑 Akronim: ${currentResultData.acronym}\n`;
-            textToCopy += `💡 Frasa Ingatan: "${currentResultData.mnemonicPhrase}"\n\n`;
-            textToCopy += `📖 PECAHAN:\n`;
-            currentResultData.breakdown.forEach(b => {
-                textToCopy += `• [${b.letter}] ${b.keyword} - ${b.explanation}\n`;
-            });
-            textToCopy += `\n📝 Ringkasan: ${currentResultData.summary}`;
-
-            const tempTextarea = document.createElement('textarea');
-            tempTextarea.value = textToCopy;
-            document.body.appendChild(tempTextarea);
-            tempTextarea.select();
-            try {
-                document.execCommand('copy');
-                showToast("Nota akronim berjaya disalin ke papan keratan!", "success");
-            } catch (err) {
-                showToast("Gagal menyalin teks.", "error");
-            }
-            document.body.removeChild(tempTextarea);
-        }
-
-        // Pengurusan Sejarah Nota (LocalStorage)
-        function saveToHistory(data) {
-            const entry = {
-                id: Date.now(),
-                timestamp: new Date().toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' }),
-                data: data
-            };
-            savedHistory.unshift(entry);
-            if (savedHistory.length > 15) savedHistory.pop();
-            localStorage.setItem('akronim_ai_history', JSON.stringify(savedHistory));
-            updateHistoryBadge();
-        }
-
-        function updateHistoryBadge() {
-            document.getElementById('historyBadge').textContent = savedHistory.length;
-        }
-
-        function openHistoryModal() {
-            const modal = document.getElementById('historyModal');
-            const container = document.getElementById('historyListContainer');
-            container.innerHTML = '';
-
-            if (savedHistory.length === 0) {
-                container.innerHTML = `
-                    <div class="text-center py-10 text-slate-400">
-                        <p class="text-sm">Belum ada sejarah nota yang dijana.</p>
-                    </div>
-                `;
-            } else {
-                savedHistory.forEach(item => {
-                    const div = document.createElement('div');
-                    div.className = 'ios-glass-card p-4 rounded-2xl flex items-center justify-between gap-3 cursor-pointer';
-                    div.onclick = () => {
-                        currentResultData = item.data;
-                        isQuizMode = false;
-                        renderResult(item.data);
-                        closeHistoryModal();
-                    };
-                    div.innerHTML = `
-                        <div class="min-w-0">
-                            <div class="flex items-center gap-2">
-                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300">${escapeHtml(item.data.acronym)}</span>
-                                <span class="text-[10px] text-slate-400">${item.timestamp}</span>
-                            </div>
-                            <h4 class="font-semibold text-sm text-white truncate mt-1">${escapeHtml(item.data.title)}</h4>
-                        </div>
-                        <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 flex-shrink-0"></i>
-                    `;
-                    container.appendChild(div);
-                });
-            }
-
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-            lucide.createIcons();
-        }
-
-        function closeHistoryModal() {
-            const modal = document.getElementById('historyModal');
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
-        }
-
-        function clearAllHistory() {
-            savedHistory = [];
-            localStorage.removeItem('akronim_ai_history');
-            updateHistoryBadge();
-            openHistoryModal();
-            showToast("Semua sejarah nota telah dipadam.", "info");
-        }
-
-        // Sistem Notifikasi Toast Kaca
-        function showToast(message, type = 'info') {
-            const container = document.getElementById('toastContainer');
-            const toast = document.createElement('div');
-            
-            let iconName = 'info';
-            let accentClass = 'border-sky-400/40 text-sky-200';
-            if (type === 'success') {
-                iconName = 'check-circle-2';
-                accentClass = 'border-emerald-400/40 text-emerald-200';
-            } else if (type === 'error') {
-                iconName = 'alert-circle';
-                accentClass = 'border-rose-400/40 text-rose-200';
-            }
-
-            toast.className = `ios-glass-panel px-4 py-3 rounded-2xl flex items-center gap-3 pointer-events-auto transform transition-all duration-300 translate-y-[-10px] opacity-0 border ${accentClass}`;
-            toast.innerHTML = `
-                <i data-lucide="${iconName}" class="w-4 h-4 flex-shrink-0"></i>
-                <span class="text-xs font-medium text-white">${escapeHtml(message)}</span>
-            `;
-
-            container.appendChild(toast);
-            lucide.createIcons();
-
-            requestAnimationFrame(() => {
-                toast.classList.remove('translate-y-[-10px]', 'opacity-0');
-            });
-
-            setTimeout(() => {
-                toast.classList.add('opacity-0', 'translate-y-[-10px]');
-                setTimeout(() => toast.remove(), 300);
-            }, 3200);
-        }
-
-        // Elakkan XSS
-        function escapeHtml(unsafe) {
-            if (!unsafe) return '';
-            return String(unsafe)
-                .replace(/&/g, "&amp;")
-                .replace(/</g, "&lt;")
-                .replace(/>/g, "&gt;")
-                .replace(/"/g, "&quot;")
-                .replace(/'/g, "&#039;");
-        }
-    </script>
-</body>
-</html>
-```
+      /**
+       * Draws the complete i
